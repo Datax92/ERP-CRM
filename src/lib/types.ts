@@ -107,6 +107,10 @@ export type TaxConfig = {
 export type Settings = {
   regions: string[];
   countries: string[];
+  /** Countries offered on client records, kept apart from supplier countries. */
+  clientCountries: string[];
+  /** Countries offered on supplier records. */
+  supplierCountries: string[];
   sectors: string[];
   territories: string[];
   departments: string[];

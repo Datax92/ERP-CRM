@@ -1,6 +1,7 @@
 import { num, rateOf } from "./calc";
 import { paymentLinks, soInfo, type Store } from "./derive";
 import type { CollectionName, Rec } from "./types";
+import { isLoanReceivable } from "./modules";
 
 export type Flow = { date: string; dir: "in" | "out"; kind: string; party: string; pkr: number; col: CollectionName; id: string };
 
@@ -27,7 +28,11 @@ export function cashFlows(s: Store): Flow[] {
   }
   for (const e of s.expenses) out.push({ date: e.date, dir: "out", kind: e.kind === "Expense" ? "Expenses" : e.kind, party: e.paidTo ?? "", pkr: pkr(e), col: "expenses", id: e.id });
   for (const f of s.financeEntries) out.push({ date: f.date, dir: f.direction === "In" ? "in" : "out", kind: f.category || (f.direction === "In" ? "Other income" : "Other payments"), party: "", pkr: pkr(f), col: "financeEntries", id: f.id });
-  for (const i of s.investors) out.push({ date: i.date, dir: "in", kind: `${i.type || "Finance"} received`, party: i.name ?? "", pkr: pkr(i), col: "investors", id: i.id });
+  // Money borrowed comes in; money lent (a loan receivable) goes out.
+  for (const i of s.investors)
+    out.push(isLoanReceivable(i)
+      ? { date: i.date, dir: "out", kind: "Loans given", party: i.name ?? "", pkr: pkr(i), col: "investors", id: i.id }
+      : { date: i.date, dir: "in", kind: `${i.type || "Finance"} received`, party: i.name ?? "", pkr: pkr(i), col: "investors", id: i.id });
   for (const d of s.companyDocs)
     if (num(d.amountValue) && d.date) out.push({ date: d.date, dir: "out", kind: d.category === "Tax" ? "Taxes" : d.category === "Legal" ? "Legal expenses" : `Company (${d.category})`, party: "", pkr: pkr(d), col: "companyDocs", id: d.id });
   return out.filter((f) => f.date);
@@ -90,3 +95,12 @@ export function sumPL(lines: PLLine[]) {
 
 export const outstandingReceivables = (s: Store) =>
   s.salesOrders.filter((o) => o.status !== "Cancelled").reduce((t, o) => t + soInfo(o, s).outstanding * rateOf(o), 0);
+
+/** What is still owed on loans, in PKR: lent to others (receivable) and borrowed by us (payable). */
+export function loanBalances(s: Store) {
+  const left = (r: Rec) => (["Repaid", "Closed"].includes(r.status) ? 0 : Math.max(0, num(r.principal) - num(r.repaid)) * rateOf(r));
+  return {
+    receivable: s.investors.filter(isLoanReceivable).reduce((t, r) => t + left(r), 0),
+    payable: s.investors.filter((r) => !isLoanReceivable(r)).reduce((t, r) => t + left(r), 0),
+  };
+}

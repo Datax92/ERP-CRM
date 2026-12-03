@@ -15,7 +15,7 @@ import { stageKind } from "@/lib/stages";
 import { RecordDrawer } from "./RecordDrawer";
 import { CellView, Empty, PageHeader } from "./ui";
 import { fetchExchangeRates, type ExchangeRateData } from "@/lib/fx";
-import { MODULES, type Cell, type ModuleConfig } from "@/lib/modules";
+import { MODULES, supplierBrandsProducts, type Cell, type ModuleConfig } from "@/lib/modules";
 import { fmtDate } from "@/lib/calc";
 import { deliveryInfo, shipmentOrder, soInfo, type Store } from "@/lib/derive";
 import type { CollectionName, Rec } from "@/lib/types";
@@ -40,6 +40,8 @@ export function applyFilters(m: ModuleConfig, rows: Rec[], f: FilterState, s: St
         ...m.columns.slice(0, 4).map((c) => c.cell(r, s).text),
         ...(m.col === "marketing" ? [s.byId.clients.get(r.clientId)?.email, s.byId.clients.get(r.clientId)?.whatsapp, s.byId.clients.get(r.clientId)?.mobile] : []),
         ...(r.items ?? []).map((i: Rec) => `${i.description} ${i.product} ${i.brand}`),
+        // A supplier is found by the brands and products it deals in, on its record or on what it supplied.
+        ...(m.col === "suppliers" ? Object.values(supplierBrandsProducts(r, s)).flat() : []),
       ]
         .join(" ")
         .toLowerCase();
@@ -96,7 +98,38 @@ type Props = {
   /** Shown under the page header, above the filters. */
   banner?: ReactNode;
   defaultTab?: "records" | "reports";
+  /** Name of the report tab; "Reports & graphs" unless given. */
+  reportLabel?: string;
 };
+
+/** A horizontal scrollbar above a wide list, moving with the one at its foot, so a long list can be
+ *  scrolled sideways without going down to its end first. */
+function TopScrollbar({ viewport, table }: { viewport: React.RefObject<HTMLDivElement | null>; table: React.RefObject<HTMLTableElement | null> }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [client, setClient] = useState(0);
+  useEffect(() => {
+    const v = viewport.current, t = table.current, b = bar.current;
+    if (!v || !t || !b) return;
+    const measure = () => { setWidth(v.scrollWidth); setClient(v.clientWidth); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(v);
+    ro.observe(t);
+    // Each bar follows the other; the guard stops the two from echoing each other.
+    let from: "bar" | "view" | null = null;
+    const fromView = () => { if (from === "bar") { from = null; return; } from = "view"; b.scrollLeft = v.scrollLeft; };
+    const fromBar = () => { if (from === "view") { from = null; return; } from = "bar"; v.scrollLeft = b.scrollLeft; };
+    v.addEventListener("scroll", fromView, { passive: true });
+    b.addEventListener("scroll", fromBar, { passive: true });
+    return () => { ro.disconnect(); v.removeEventListener("scroll", fromView); b.removeEventListener("scroll", fromBar); };
+  }, [viewport, table]);
+  return (
+    <div ref={bar} className="erp-top-scroll" aria-hidden="true" style={{ visibility: width > client + 1 ? "visible" : "hidden" }}>
+      <div style={{ width, height: 1 }} />
+    </div>
+  );
+}
 
 export function ModulePage(props: Props) {
   return (
@@ -106,7 +139,7 @@ export function ModulePage(props: Props) {
   );
 }
 
-function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultTab = "records" }: Props) {
+function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultTab = "records", reportLabel = "Reports & graphs" }: Props) {
   const s = useStore();
   const m = MODULES[col];
   // Modules re-arranged to the client's sheet start from the new column order.
@@ -409,7 +442,7 @@ function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultT
               onClick={() => setTab(t)}
               className="transition"
             >
-              {t === "records" ? `Records (${filtered.length})` : "Reports & graphs"}
+              {t === "records" ? `Records (${filtered.length})` : reportLabel}
             </button>
           ))}
         </div>
@@ -443,6 +476,7 @@ function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultT
         </Empty>
       ) : (
         <>
+          <TopScrollbar viewport={viewportRef} table={tableRef} />
           <div ref={viewportRef} className={`card overflow-x-auto erp-column-viewport ${isContact ? "erp-contact-grid" : ""}`}>
             <table ref={tableRef} onClickCapture={columnDrag.captureClick} className="erp-table erp-compact-table text-sm" style={{ tableLayout: "fixed", width: table.columns.reduce((total, c) => total + table.width(c.key), 0), minWidth: "100%" }} aria-label={m.title}>
               <thead className="border-b border-line bg-surface-2/70 text-left">

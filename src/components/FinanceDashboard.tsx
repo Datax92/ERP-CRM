@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { BarsChart, ChartCard, Kpis, LinesChart, RankBars, SimpleTable } from "./charts";
 import { RecordLink } from "./RecordDrawer";
 import { fmtCompact, fmtDate, fmtMonth, fmtNum, rateOf } from "@/lib/calc";
-import { cashFlows, outstandingReceivables, plLines, sumPL, type Flow } from "@/lib/finance";
+import { cashFlows, loanBalances, outstandingReceivables, plLines, sumPL, type Flow } from "@/lib/finance";
 import { poInfo, type Store } from "@/lib/derive";
 import { MODULES } from "@/lib/modules";
 import { groupSum, monthlyMeasures } from "@/lib/report";
@@ -73,6 +73,7 @@ export function FinanceDashboard({ s, from, to }: { s: Store; from: string; to: 
   const ins = flows.filter((f) => f.dir === "in");
   const outs = flows.filter((f) => f.dir === "out");
   const pl = sumPL(plLines(s, "orders").filter((l) => inRange(l.date)));
+  const loans = loanBalances(s);
   const payable = s.purchaseOrders.filter((o) => o.status !== "Cancelled").reduce((t, o) => t + poInfo(o, s).outstanding * rateOf(o), 0);
 
   const monthlyFlow = monthlyMeasures(
@@ -95,6 +96,8 @@ export function FinanceDashboard({ s, from, to }: { s: Store; from: string; to: 
           { label: "Gross profit (orders)", value: fmtCompact(pl.gross), sub: `${pl.grossPct.toFixed(1)}% of sales` },
           { label: "Receivable now", value: fmtCompact(outstandingReceivables(s)), tone: "warn" },
           { label: "Payable now", value: fmtCompact(payable), tone: "warn" },
+          { label: "Loans receivable", value: fmtCompact(loans.receivable), sub: "lent, still to come back", tone: "good" },
+          { label: "Loans payable", value: fmtCompact(loans.payable), sub: "borrowed, still to repay", tone: "warn" },
         ]}
       />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

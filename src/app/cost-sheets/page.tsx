@@ -6,6 +6,7 @@ import { Calculator, LayoutList } from "lucide-react";
 import { ModulePage } from "@/components/ModulePage";
 import { PageHeader } from "@/components/ui";
 import { CostSheetWorkspace } from "./CostSheetWorkspace";
+import { costSheetTaxesReport } from "@/components/reports";
 
 export default function CostSheetsPage() {
   return <Suspense fallback={<p>Loading…</p>}><CostSheetsContent /></Suspense>;
@@ -59,7 +60,9 @@ function CostSheetsContent() {
       ) : (
         <ModulePage
           col="costSheets"
-          subtitle="Complete list of all trade cost sheets, deal margins, supplier costings, and profit summaries."
+          subtitle="Complete list of all trade cost sheets, deal margins, supplier costings, and profit summaries. The “Taxes paid” tab lists every tax from the cost sheets."
+          report={costSheetTaxesReport}
+          reportLabel="Taxes paid"
         />
       )}
     </div>

@@ -37,6 +37,9 @@ export const DEFAULT_SETTINGS: Settings = {
     "Japan",
     "South Korea",
   ],
+  // Client and supplier records each offer their own countries (plus those already used on them).
+  clientCountries: ["Pakistan"],
+  supplierCountries: [],
   sectors: [
     "Cement",
     "Oil & Gas",
@@ -133,7 +136,9 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export const LIST_LABELS: Record<ListKey, string> = {
   regions: "Regions",
-  countries: "Countries",
+  countries: "Countries (origin, reports)",
+  clientCountries: "Client countries",
+  supplierCountries: "Supplier countries",
   sectors: "Sectors",
   territories: "Territories",
   departments: "Departments (client side)",

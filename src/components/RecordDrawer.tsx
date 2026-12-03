@@ -16,12 +16,13 @@ import { DealRoute } from "./TradeRoute";
 import { TotalPriceConverter } from "./TotalPriceConverter";
 import { QuotationCostSheet } from "./QuotationCostSheet";
 import { CalculationSheet } from "./CalculationSheet";
+import { RateComparison } from "./RateComparison";
 import { PRINTABLE } from "./TradeDocument";
 import { stageKind } from "@/lib/stages";
 import { FEATURES } from "@/lib/features";
 import type { CollectionName, LineItem, Rec } from "@/lib/types";
 
-type DrawerTab = "overview" | "details" | "items" | "costSheet" | "margin" | "files";
+type DrawerTab = "overview" | "details" | "items" | "rates" | "costSheet" | "margin" | "files";
 
 export function RecordDrawer({ col, id, onClose, onOpen, initialValues }: { initialValues?: Partial<Rec>; col: CollectionName; id: string | "new"; onClose: () => void; onOpen: (col: CollectionName, id: string) => void }) {
   const s = useStore();
@@ -45,6 +46,7 @@ export function RecordDrawer({ col, id, onClose, onOpen, initialValues }: { init
     ...(existing ? [{ key: "overview" as const, label: "Overview" }] : []),
     { key: "details", label: "Details" },
     ...(itemsModeForTabs ? [{ key: "items" as const, label: `Items${data.items?.length ? ` (${data.items.length})` : ""}` }] : []),
+    ...(col === "quotations" ? [{ key: "rates" as const, label: `Rate comparison${data.rateComparison?.length ? ` (${data.rateComparison.length})` : ""}` }] : []),
     ...(col === "quotations" || col === "salesOrders" || col === "purchaseOrders" ? [{ key: "costSheet" as const, label: "Cost sheet" }] : []),
     ...(col === "quotations" || col === "salesOrders" || col === "costSheets" ? [{ key: "margin" as const, label: "Margin analysis", badge: data.netMarginPct !== undefined ? fmtPct(data.netMarginPct) : undefined }] : []),
     { key: "files", label: `Files${data.attachments?.length ? ` (${data.attachments.length})` : ""}` },
@@ -194,7 +196,7 @@ export function RecordDrawer({ col, id, onClose, onOpen, initialValues }: { init
                   exchangeRate={typeof data.exchangeRate === "number" ? data.exchangeRate : Number(data.exchangeRate) || 1}
                   onRateChange={(rate) => set({ exchangeRate: rate })}
                   mode="amount"
-                  label={col === "payments" ? "Payment amount" : col === "expenses" ? "Expense amount" : col === "investors" ? "Investment principal" : "Total amount"}
+                  label={col === "payments" ? "Payment amount" : col === "expenses" ? "Expense amount" : col === "investors" ? "Loan / investment principal" : "Total amount"}
                 />
               </Section>
             )}
@@ -215,6 +217,8 @@ export function RecordDrawer({ col, id, onClose, onOpen, initialValues }: { init
             />
           </Section>
         )}
+
+        {tab === "rates" && <RateComparison data={data} set={set} />}
 
         {tab === "costSheet" && <CalculationSheet data={data} set={set} col={col} />}
 

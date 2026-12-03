@@ -8,9 +8,10 @@ import { Badge } from "./ui";
 import { RecordLink } from "./RecordDrawer";
 import { fmtCompact, fmtDate, fmtMoney, fmtNum, fmtPct, lateness, num, rateOf, daysFromToday } from "@/lib/calc";
 import { bestSupplierPrices, priceLabel, documentClientId, clientInfo, deliveryInfo, piInfo, poInfo, shipmentInfo, soInfo, supplierInfo, supplierPrices, type Store } from "@/lib/derive";
-import { companyDocStatus, statusTone } from "@/lib/modules";
+import { companyDocStatus, isLoanReceivable, statusTone } from "@/lib/modules";
 import { groupSum, monthly, monthlyMeasures, productWise, topN } from "@/lib/report";
 import { stageKind } from "@/lib/stages";
+import { taxedCostSheets } from "@/lib/standardReports";
 import type { CollectionName, Rec } from "@/lib/types";
 
 const Grid = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{children}</div>;
@@ -705,11 +706,15 @@ export function companyReport(rows: Rec[]) {
 
 export function investorsReport(rows: Rec[]) {
   const outstanding = (r: Rec) => Math.max(0, num(r.principal) - num(r.repaid)) * rateOf(r);
+  const lent = rows.filter(isLoanReceivable);
+  const borrowed = rows.filter((r) => !isLoanReceivable(r));
   return (
     <div>
       <Kpis
         items={[
-          { label: "Total received (PKR)", value: fmtCompact(rows.reduce((t, r) => t + pkr(r), 0)) },
+          { label: "Loans receivable (PKR)", value: fmtCompact(lent.reduce((t, r) => t + outstanding(r), 0)), sub: `${fmtNum(lent.length)} lent, still to come back`, tone: "good" },
+          { label: "Loans payable (PKR)", value: fmtCompact(borrowed.reduce((t, r) => t + outstanding(r), 0)), sub: `${fmtNum(borrowed.length)} borrowed, still to repay`, tone: "warn" },
+          { label: "Total received (PKR)", value: fmtCompact(borrowed.reduce((t, r) => t + pkr(r), 0)) },
           { label: "Repaid (PKR)", value: fmtCompact(rows.reduce((t, r) => t + num(r.repaid) * rateOf(r), 0)) },
           { label: "Outstanding (PKR)", value: fmtCompact(rows.reduce((t, r) => t + outstanding(r), 0)), tone: "warn" },
           { label: "Active", value: fmtNum(rows.filter((r) => r.status === "Active").length) },
@@ -762,3 +767,43 @@ export function expensesReport(rows: Rec[]) {
   );
 }
 
+
+/** Cost sheets: every tax paid, deal by deal, with the totals by kind. */
+export function costSheetTaxesReport(rows: Rec[], s: Store) {
+  const list = taxedCostSheets(rows);
+  const sum = (k: "whtSale" | "whtImport" | "gst" | "incomeTax" | "total") => list.reduce((t, x) => t + x.t[k], 0);
+  return (
+    <div>
+      <Kpis
+        items={[
+          { label: "Total tax (PKR)", value: fmtCompact(sum("total")), sub: `${fmtNum(list.length)} cost sheets`, tone: "warn" },
+          { label: "WHT on sale (PKR)", value: fmtCompact(sum("whtSale")) },
+          { label: "WHT at import (PKR)", value: fmtCompact(sum("whtImport")) },
+          { label: "Sales tax / GST (PKR)", value: fmtCompact(sum("gst")) },
+          { label: "Income tax (PKR)", value: fmtCompact(sum("incomeTax")) },
+        ]}
+      />
+      <ChartCard title="Taxes paid — from cost sheets">
+        <SimpleTable
+          empty="No cost sheet has any tax yet."
+          head={["Cost sheet", "Deal", "Date", "Client / supplier", "Tax regime", "WHT on sale (PKR)", "WHT at import (PKR)", "Sales tax / GST (PKR)", "Income tax (PKR)", "Total tax (PKR)"]}
+          rows={[
+            ...list.map(({ r, t }) => [
+              <RecordLink key="l" col="costSheets" id={r.id}>{r.serial || "—"}</RecordLink>,
+              r.title || "—",
+              fmtDate(r.date) || "—",
+              s.byId.clients.get(r.clientId)?.name || s.byId.suppliers.get(r.supplierId)?.name || "—",
+              t.regime,
+              fmtNum(t.whtSale),
+              fmtNum(t.whtImport),
+              fmtNum(t.gst),
+              fmtNum(t.incomeTax),
+              <strong key="t">{fmtNum(t.total)}</strong>,
+            ]),
+            ...(list.length ? [[<strong key="a">Total</strong>, "", "", "", "", fmtNum(sum("whtSale")), fmtNum(sum("whtImport")), fmtNum(sum("gst")), fmtNum(sum("incomeTax")), <strong key="b">{fmtNum(sum("total"))}</strong>]] : []),
+          ]}
+        />
+      </ChartCard>
+    </div>
+  );
+}

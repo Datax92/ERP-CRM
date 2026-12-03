@@ -1,4 +1,4 @@
-import { daysBetween, fmtMonth, lateness, monthKey, num, rateOf, today } from "./calc";
+import { computeCostSheet, daysBetween, fmtMonth, lateness, monthKey, num, rateOf, today } from "./calc";
 import { contactDate } from "./marketing";
 import { clientInfo, documentClientId, poInfo, shipmentInfo, soInfo, type Store } from "./derive";
 import { productWise } from "./report";
@@ -39,6 +39,24 @@ function clientMatch(c: Rec | undefined, f: ReportFilters) {
 }
 const docs = (col: CollectionName, s: Store, f: ReportFilters) => s[col].filter((r) => inRange(r.date, f) && clientMatch(clientOf(r, s), f));
 const name = (r?: Rec) => r?.name ?? "—";
+
+const TAX_REGIMES: Record<string, string> = { wht: "WHT", corporate: "Corporate", both: "WHT + corporate", none: "No tax" };
+/** The taxes a cost sheet pays, in PKR, split by kind: only what counts under its tax regime. */
+export function costSheetTaxes(r: Rec) {
+  const c = computeCostSheet(r);
+  const mode = r.taxMode || "wht";
+  const none = mode === "none";
+  // Under "both" the higher of WHT on the sale and income tax is paid.
+  const whtWins = mode === "both" && c.whtSaleAmountPKR >= c.incomeTaxAmountPKR;
+  const whtSale = none ? 0 : mode === "wht" || whtWins ? c.whtSaleAmountPKR : 0;
+  const incomeTax = none ? 0 : mode === "corporate" || (mode === "both" && !whtWins) ? c.incomeTaxAmountPKR : 0;
+  const whtImport = mode === "wht" || mode === "both" ? c.whtImportAmountPKR : 0;
+  const gst = none ? 0 : c.netGstPayablePKR;
+  return { regime: TAX_REGIMES[mode] ?? mode, whtSale, whtImport, gst, incomeTax, total: c.totalTaxPayablePKR, sale: c.totalSalePKR };
+}
+/** Cost sheets that carry taxes, newest first; cancelled ones are left out. */
+export const taxedCostSheets = (rows: Rec[]) =>
+  rows.filter((r) => r.status !== "Cancelled").map((r) => ({ r, t: costSheetTaxes(r) })).filter(({ t }) => t.total > 0.005).sort((a, b) => String(b.r.date ?? "").localeCompare(String(a.r.date ?? "")));
 
 export const STANDARD_REPORTS: StandardReport[] = [
   {
@@ -253,6 +271,32 @@ export const STANDARD_REPORTS: StandardReport[] = [
         .filter(({ i }) => i.outstanding > 0.005)
         .sort((a, b) => b.i.outstanding * rateOf(b.o) - a.i.outstanding * rateOf(a.o))
         .map(({ o, i }) => ({ cells: [o.serial, name(s.byId.suppliers.get(o.supplierId)), o.date ?? "", pkr(o), i.paid * rateOf(o), i.outstanding * rateOf(o), i.payment], link: { col: "purchaseOrders" as const, id: o.id } })),
+    }),
+  },
+  {
+    key: "taxesPaid",
+    group: "Payments",
+    title: "Taxes paid (from cost sheets)",
+    description: "Every tax on the cost sheets: WHT on the sale, WHT at import, sales tax / GST and income tax, deal by deal.",
+    filters: ["from", "to", "clientId", "supplierId"],
+    chartBy: 9,
+    run: (s, f) => ({
+      columns: [
+        { label: "Cost sheet", kind: "text" },
+        { label: "Deal", kind: "text" },
+        { label: "Date", kind: "date" },
+        { label: "Client / supplier", kind: "text" },
+        { label: "Tax regime", kind: "text" },
+        { label: "WHT on sale (PKR)", kind: "money", total: true },
+        { label: "WHT at import (PKR)", kind: "money", total: true },
+        { label: "Sales tax / GST (PKR)", kind: "money", total: true },
+        { label: "Income tax (PKR)", kind: "money", total: true },
+        { label: "Total tax (PKR)", kind: "money", total: true },
+      ],
+      rows: taxedCostSheets(s.costSheets.filter((r) => inRange(r.date, f) && (!f.clientId || r.clientId === f.clientId) && (!f.supplierId || r.supplierId === f.supplierId))).map(({ r, t }) => ({
+        cells: [r.serial || "—", r.title || "—", r.date ?? "", name(s.byId.clients.get(r.clientId) ?? s.byId.suppliers.get(r.supplierId)), t.regime, t.whtSale, t.whtImport, t.gst, t.incomeTax, t.total],
+        link: { col: "costSheets" as const, id: r.id },
+      })),
     }),
   },
   {

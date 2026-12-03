@@ -29,7 +29,7 @@ export const NAV: { group: string; items: AppItem[] }[] = [
     { href: '/payments', label: 'Payments', icon: 'cash' },
     { href: '/finance', label: 'Account / Finance', icon: 'bank' },
     { href: '/expenses', label: 'Expenses / Charity / Zakat', icon: 'expenses' },
-    { href: '/investors', label: 'Investors', icon: 'finance' },
+    { href: '/investors', label: 'Investors & Loans', icon: 'finance' },
     { href: '/profit-loss', label: 'Profit / Loss', icon: 'pnl' },
   ] },
   { group: 'Administration', items: [

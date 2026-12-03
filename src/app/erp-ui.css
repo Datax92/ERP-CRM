@@ -413,3 +413,10 @@ html[data-bg="tint"] body { background: linear-gradient(180deg, var(--brand-wash
 .dpay div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .dpay dt { color: var(--muted); }
 .dpay dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Lists: a second horizontal scrollbar above the table (revision 30.11.2026). It stays in view
+   under the top bar while the list is scrolled, so wide lists can be moved sideways from the top. */
+.erp-top-scroll { position: sticky; top: var(--nav-h, 46px); z-index: 5; overflow-x: auto; overflow-y: hidden; height: 14px; margin-bottom: 4px; border-radius: 6px; background: color-mix(in srgb, var(--card, #fff) 92%, transparent); scrollbar-width: auto; }
+.erp-top-scroll > div { pointer-events: none; }
+@media (max-width: 800px) { .erp-top-scroll { position: static; } }
+@media print { .erp-top-scroll { display: none; } }

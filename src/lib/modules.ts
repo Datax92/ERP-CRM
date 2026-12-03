@@ -1,6 +1,7 @@
 import { computeCostSheet, daysBetween, emptyItem, fmtDate, fmtMoney, fmtNum, fmtPct, itemTotals, num, rateOf, today } from "./calc";
 import { computeCalcSheet } from "./calcSheet";
 import { bestSupplierPrices, priceLabel, documentClientId, clientInfo, dealLinks, deliveryInfo, paymentInfo, piInfo, poInfo, salesRefOf, shipmentInfo, shipmentOrder, soInfo, supplierInfo, vendorPaymentOf, type Store } from "./derive";
+import { bestRate, compareRates } from "./rates";
 import { contactDate, contactDetails, latestMarketingContact, marketingChannelName, marketingStatus, MARKETING_STATUSES } from "./marketing";
 import { STAGES, stageKind } from "./stages";
 import type { CollectionName, ItemsMode, ListKey, Rec } from "./types";
@@ -197,6 +198,32 @@ function paymentAgeing(r: Rec, s: Store): Cell {
   return { text: `${Math.max(0, days)} d`, sort: days, tone: days > 30 ? "bad" : undefined };
 }
 
+/** Whether a client's contact person still works there. */
+export const PERSON_STATUSES = ["Working", "Resigned", "Retired"];
+const personStatusOf = (r: Rec) => r.personStatus || "Working";
+function personStatusCell(r: Rec): Cell {
+  const st = personStatusOf(r);
+  const left = r.leftDate ? fmtDate(r.leftDate) : "";
+  if (st === "Resigned") return { text: "Resigned", tone: "warn", subtext: [r.joinedCompany && `Joined ${r.joinedCompany}${r.joinedJobTitle ? ` (${r.joinedJobTitle})` : ""}`, left].filter(Boolean).join(" · ") || undefined };
+  if (st === "Retired") return { text: "Retired", tone: "muted", subtext: left || undefined };
+  return { text: "Working", tone: "good" };
+}
+
+/** A loan is payable (we borrowed) or receivable (we lent). Older records are payable. */
+export const LOAN_SIDES = ["Payable (we borrowed)", "Receivable (we lent)"];
+export const isLoanReceivable = (r: Rec) => r.loanSide === LOAN_SIDES[1];
+export const loanSideOf = (r: Rec) => (isLoanReceivable(r) ? LOAN_SIDES[1] : LOAN_SIDES[0]);
+
+/** A supplier's brands and products: those on its record and those on the line items it supplied. */
+function supplierDeals(r: Rec, s: Store) {
+  const items = (["quotations", "purchaseOrders", "costSheets"] as const).flatMap((col) => s[col].flatMap((d) => (d.items ?? []).filter((i: Rec) => i.supplierId === r.id || (col === "purchaseOrders" && d.supplierId === r.id))));
+  return {
+    brands: uniq([...(r.brands ?? []), ...items.map((i: Rec) => i.brand)]),
+    products: uniq([...(r.products ?? []), ...items.map((i: Rec) => i.product)]),
+  };
+}
+export const supplierBrandsProducts = supplierDeals;
+
 // ---------- modules ----------
 export const MODULES: Record<CollectionName, ModuleConfig> = {
   clients: {
@@ -204,8 +231,8 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
     title: "Clients",
     singular: "Client",
     href: "/clients",
-    searchKeys: ["name", "contactPerson", "email", "emailCc1", "emailCc2", "phone", "mobile", "details", "jobTitle", "remarks", "address", "country", "headOffice", "plant", "department", "whatsapp"],
-    defaults: () => ({ registration: "Unregistered", country: "Pakistan" }),
+    searchKeys: ["name", "contactPerson", "email", "emailCc1", "emailCc2", "phone", "mobile", "details", "jobTitle", "remarks", "address", "country", "headOffice", "plant", "department", "whatsapp", "personStatus", "joinedCompany", "joinedJobTitle"],
+    defaults: () => ({ registration: "Unregistered", country: "Pakistan", personStatus: "Working" }),
     fields: [
       { name: "name", label: "Client / company name", type: "text", required: true },
       { name: "jobTitle", label: "Job title", type: "text" },
@@ -214,13 +241,17 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
       { name: "department", label: "Department", type: "select", list: "departments" },
       { name: "whatsapp", label: "WhatsApp", type: "tel" },
       { name: "contactPerson", label: "Contact person", type: "text" },
+      { name: "personStatus", label: "Person status", type: "select", options: PERSON_STATUSES, help: "Resigned or retired: the person no longer works at this company." },
+      { name: "leftDate", label: "Resigned / retired on", type: "date", showIf: (d) => d.personStatus === "Resigned" || d.personStatus === "Retired" },
+      { name: "joinedCompany", label: "Joined company (new job)", type: "text", showIf: (d) => d.personStatus === "Resigned", help: "The company the person moved to after resigning." },
+      { name: "joinedJobTitle", label: "Job title at new company", type: "text", showIf: (d) => d.personStatus === "Resigned" },
       { name: "email", label: "Email", type: "email" },
       { name: "emailCc1", label: "Email CC 1", type: "email", help: "Copied on emails to this contact." },
       { name: "emailCc2", label: "Email CC 2", type: "email" },
       { name: "phone", label: "Telephone", type: "tel" },
       { name: "mobile", label: "Cell / mobile", type: "tel" },
       { name: "region", label: "Region", type: "select", list: "regions" },
-      { name: "country", label: "Country", type: "select", list: "countries" },
+      { name: "country", label: "Country", type: "select", list: "clientCountries" },
       { name: "sector", label: "Sector", type: "select", list: "sectors" },
       { name: "registration", label: "Registration status", type: "select", options: ["Registered", "Unregistered", "In process"] },
       { name: "registrationNo", label: "Registration / vendor no.", type: "text", showIf: (d) => d.registration !== "Unregistered" },
@@ -240,6 +271,7 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
       { key: "department", label: "Department", cell: (r) => t(r.department) },
       { key: "contactPerson", label: "Person", cell: (r) => t(r.contactPerson) },
       { key: "jobTitle", label: "Job title", cell: (r) => t(r.jobTitle) },
+      { key: "personStatus", label: "Person status", cell: personStatusCell },
       { key: "email", label: "Email", cell: (r) => t(r.email) },
       { key: "emailCc1", label: "Email CC 1", cell: (r) => t(r.emailCc1) },
       { key: "emailCc2", label: "Email CC 2", cell: (r) => t(r.emailCc2) },
@@ -271,6 +303,8 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
       ownValuesFilter("clients", "country", "Client country"),
       ownValuesFilter("clients", "sector", "Client sector"),
       { key: "registration", label: "Registration", options: () => ["Registered", "Unregistered", "In process"], get: (r) => r.registration ?? "" },
+      { key: "personStatus", label: "Person status", options: () => PERSON_STATUSES, get: personStatusOf },
+      ownValuesFilter("clients", "joinedCompany", "Joined company (resigned)"),
       { key: "lifecycle", label: "Stage", options: () => ["Lead", "Inquiry received", "Offer given", "Order received", "Delivered"], get: (r, s) => clientInfo(r, s).lifecycle },
       ...(['rfqStage', 'quotationStage', 'poStage'] as const).map((key) => ({ key, label: key === 'rfqStage' ? 'RFQ stage' : key === 'quotationStage' ? 'Quotation stage' : 'PO stage', options: (s: Store) => [...new Set(s.clients.map((c) => clientInfo(c, s)[key]))].sort(), get: (r: Rec, s: Store) => clientInfo(r, s)[key] })),
       { key: "active", label: "Activity", options: () => ["Active", "Inactive"], get: (r, s) => (clientInfo(r, s).active ? "Active" : "Inactive") },
@@ -283,7 +317,7 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
     title: "Suppliers",
     singular: "Supplier",
     href: "/suppliers",
-    searchKeys: ["name", "contactPerson", "email", "emailCc1", "emailCc2", "phone", "mobile", "details", "jobTitle", "remarks", "address", "country", "whatsapp"],
+    searchKeys: ["name", "contactPerson", "email", "emailCc1", "emailCc2", "phone", "mobile", "details", "jobTitle", "remarks", "address", "country", "whatsapp", "nature", "brands", "products"],
     defaults: () => ({ brands: [], products: [] }),
     fields: [
       { name: "name", label: "Supplier name", type: "text", required: true },
@@ -297,7 +331,7 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
       { name: "phone", label: "Telephone", type: "tel" },
       { name: "mobile", label: "Cell / mobile", type: "tel" },
       { name: "region", label: "Region", type: "select", list: "regions" },
-      { name: "country", label: "Country", type: "select", list: "countries" },
+      { name: "country", label: "Country", type: "select", list: "supplierCountries" },
       { name: "paymentTerms", label: "Usual payment terms", type: "select", list: "paymentTerms" },
       { name: "brands", label: "Brands", type: "multiselect", list: "brands", wide: true },
       { name: "products", label: "Products", type: "multiselect", list: "products", wide: true },
@@ -328,8 +362,8 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
     filters: [
       ownValuesFilter("suppliers", "region", "Supplier region"),
       ownValuesFilter("suppliers", "country", "Supplier country"),
-      { key: "product", label: "Product", options: (s) => s.settings.products, get: (r) => r.products ?? [] },
-      { key: "brand", label: "Brand", options: (s) => s.settings.brands, get: (r) => r.brands ?? [] },
+      { key: "product", label: "Product", options: (s) => uniq([...s.suppliers.flatMap((r) => supplierDeals(r, s).products)]).sort((a, b) => a.localeCompare(b)), get: (r, s) => supplierDeals(r, s).products },
+      { key: "brand", label: "Brand", options: (s) => uniq([...s.suppliers.flatMap((r) => supplierDeals(r, s).brands)]).sort((a, b) => a.localeCompare(b)), get: (r, s) => supplierDeals(r, s).brands },
       { key: "bestPrice", label: "Best price for product / brand", options: (s) => [...new Set(bestSupplierPrices(s).map(priceLabel))].sort(), get: (r, s) => bestSupplierPrices(s).filter((p) => p.supplierId === r.id).map(priceLabel) },
     ],
   },
@@ -438,6 +472,7 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
     prefix: "QT",
     itemsMode: () => "sale",
     searchKeys: ["serial", "salesRef", "territory", "origin", "statusRemarks", "notes", "feedback"],
+    // Rates from 2–3 suppliers are compared on the record's "Rate comparison" tab.
     defaults: () => ({ ...cur(), status: "Draft", items: [] }),
     fields: [
       { name: "date", label: "Offer date", type: "date", required: true, section: "Offer" },
@@ -497,6 +532,13 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
         },
       },
       { key: "followUp", label: "Follow-up", cell: (r) => badge(r.followUpStatus) },
+      { key: "rateCompare", label: "Rate comparison", cell: (r, s) => {
+        const rows = compareRates(r);
+        if (!rows.length) return t("");
+        const b = bestRate(r);
+        const name = b ? s.byId.suppliers.get(b.supplierId)?.name || "Supplier" : "";
+        return { text: b ? `Lowest: ${name} · ${fmtMoney(b.price, b.currency || "PKR")}` : "No rates yet", subtext: `${rows.length} supplier${rows.length === 1 ? "" : "s"} compared`, sort: b?.pkr ?? 0 };
+      } },
     ],
     filters: [statusFilter("quotations"), clientFilter, regionFilter, territoryFilter, sectorFilter, productFilter, { key: "followUpStatus", label: "Follow-up", options: (s) => s.settings.followUpStatuses, get: (r) => r.followUpStatus ?? "" }],
   },
@@ -914,26 +956,28 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
 
   investors: {
     col: "investors",
-    title: "Investors",
-    singular: "Investor / finance record",
+    title: "Investors & Loans",
+    singular: "Investor / loan record",
     href: "/investors",
     amountField: "principal",
-    searchKeys: ["name", "bank", "notes"],
-    defaults: () => ({ type: "Loan", date: today(), currency: "PKR", exchangeRate: 1, status: "Active" }),
+    searchKeys: ["name", "bank", "notes", "loanSide", "type"],
+    defaults: () => ({ type: "Loan", loanSide: LOAN_SIDES[0], date: today(), currency: "PKR", exchangeRate: 1, status: "Active" }),
     fields: [
+      { name: "loanSide", label: "Loan payable / receivable", type: "select", options: LOAN_SIDES, required: true, help: "Payable: money we borrowed and must pay back. Receivable: money we lent and will get back." },
       { name: "type", label: "Type", type: "select", list: "financeTypes", required: true },
-      { name: "name", label: "Investor / lender name", type: "text", required: true },
+      { name: "name", label: "Investor / lender / borrower name", type: "text", required: true },
       { name: "bank", label: "Bank", type: "text" },
-      { name: "date", label: "Date received", type: "date", required: true },
+      { name: "date", label: "Date received / given", type: "date", required: true },
       { name: "principal", label: "Amount", type: "number", required: true },
       { name: "currency", label: "Currency", type: "currency" },
       { name: "profitRate", label: "Profit / markup rate (%)", type: "number" },
       { name: "dueDate", label: "Maturity / due date", type: "date" },
-      { name: "repaid", label: "Amount repaid so far", type: "number" },
+      { name: "repaid", label: "Amount repaid so far", type: "number", help: "Payable: what we have paid back. Receivable: what we have got back." },
       { name: "status", label: "Status", type: "select", options: ["Active", "Repaid", "Closed"] },
       notes,
     ],
     columns: [
+      { key: "loanSide", label: "Payable / receivable", cell: (r) => ({ text: loanSideOf(r), tone: isLoanReceivable(r) ? "good" : "warn" }) },
       { key: "type", label: "Type", cell: (r) => t(r.type) },
       { key: "name", label: "Name", cell: (r) => t(r.name) },
       { key: "bank", label: "Bank", cell: (r) => t(r.bank) },
@@ -944,6 +988,7 @@ export const MODULES: Record<CollectionName, ModuleConfig> = {
       { key: "status", label: "Status", cell: (r) => badge(r.status) },
     ],
     filters: [
+      { key: "loanSide", label: "Payable / receivable", options: () => LOAN_SIDES, get: loanSideOf },
       { key: "type", label: "Type", options: (s) => s.settings.financeTypes, get: (r) => r.type ?? "" },
       { key: "status", label: "Status", options: () => ["Active", "Repaid", "Closed"], get: (r) => r.status ?? "" },
     ],

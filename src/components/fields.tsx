@@ -15,10 +15,13 @@ const NEW = "__new__";
 
 /** Select backed by an editable Settings list, with inline "add new". */
 export function ListSelect({ list, value, onChange, required, id }: { list: ListKey; value: string; onChange: (v: string) => void; required?: boolean; id?: string }) {
-  const { settings } = useStore();
+  const s = useStore();
+  const { settings } = s;
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
-  const options = settings[list];
+  // Client and supplier countries are kept apart: each lists its own countries and those already on its records.
+  const used = list === "clientCountries" ? s.clients.map((r) => r.country) : list === "supplierCountries" ? s.suppliers.map((r) => r.country) : [];
+  const options = used.length ? [...new Set([...settings[list], ...used.filter(Boolean).map(String)])].sort((a, b) => a.localeCompare(b)) : settings[list];
 
   async function add() {
     const v = draft.trim();
@@ -27,7 +30,7 @@ export function ListSelect({ list, value, onChange, required, id }: { list: List
     onChange(v);
     setAdding(false);
     setDraft("");
-    if (!options.includes(v)) await saveSettings({ ...settings, [list]: [...options, v] });
+    if (!settings[list].includes(v)) await saveSettings({ ...settings, [list]: [...settings[list], v] });
   }
 
   if (adding)
