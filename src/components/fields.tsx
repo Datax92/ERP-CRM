@@ -14,6 +14,131 @@ import type { Attachment, CollectionName, ItemsMode, LineItem, ListKey, Rec } fr
 const NEW = "__new__";
 
 /** Select backed by an editable Settings list, with inline "add new". */
+/** A drop-down with a search box: type to narrow a long list (countries, regions, sectors). */
+export function SearchSelect({
+  value,
+  options,
+  onChange,
+  blank = "—",
+  label,
+  onAdd,
+  render,
+  id,
+}: {
+  value: string;
+  options: string[];
+  onChange: (v: string) => void;
+  /** Text of the empty choice ("All" in a filter, "—" in a form). */
+  blank?: string;
+  label?: string;
+  /** Shows "＋ Add new…" at the end of the list. */
+  onAdd?: () => void;
+  render?: (o: string) => string;
+  id?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const box = useRef<HTMLDivElement | null>(null);
+  const shown = useMemo(() => {
+    const n = q.trim().toLowerCase();
+    return n ? options.filter((o) => o.toLowerCase().includes(n)) : options;
+  }, [q, options]);
+  useEffect(() => {
+    if (!open) return;
+    const shut = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", shut);
+    return () => window.removeEventListener("mousedown", shut);
+  }, [open]);
+  useEffect(() => setHi(0), [q, open]);
+  const pick = (v: string) => {
+    onChange(v);
+    setOpen(false);
+    setQ("");
+  };
+  const show = (o: string) => (render ? render(o) : o);
+  // Choices in order: the blank one (when not searching), the matches, then "Add new".
+  const list: { v: string; t: string; add?: boolean }[] = [
+    ...(q ? [] : [{ v: "", t: blank }]),
+    ...shown.map((o) => ({ v: o, t: show(o) })),
+    ...(onAdd ? [{ v: "", t: "＋ Add new…", add: true }] : []),
+  ];
+  return (
+    <div className="erp-ss" ref={box}>
+      <button
+        id={id}
+        type="button"
+        className="field erp-ss-btn"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={label}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className={value ? "" : "text-faint"}>{value ? show(value) : blank}</span>
+        <span aria-hidden="true">▾</span>
+      </button>
+      {open && (
+        <div className="erp-ss-pop">
+          <input
+            autoFocus
+            className="field"
+            value={q}
+            placeholder="Search…"
+            aria-label={`Search ${label ?? ""}`.trim()}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setHi((h) => Math.min(list.length - 1, h + 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setHi((h) => Math.max(0, h - 1));
+              } else if (e.key === "Enter") {
+                e.preventDefault();
+                const c = list[hi];
+                if (!c) return;
+                if (c.add) {
+                  setOpen(false);
+                  onAdd?.();
+                } else pick(c.v);
+              } else if (e.key === "Escape") {
+                e.stopPropagation();
+                setOpen(false);
+              }
+            }}
+          />
+          <ul role="listbox" aria-label={label}>
+            {list.map((c, i) => (
+              <li
+                key={(c.add ? "+" : "=") + c.v + i}
+                role="option"
+                aria-selected={!c.add && c.v === value}
+                className={`${i === hi ? "hi" : ""} ${c.add ? "add" : ""}`}
+                onMouseEnter={() => setHi(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  if (c.add) {
+                    setOpen(false);
+                    onAdd?.();
+                  } else pick(c.v);
+                }}
+              >
+                {c.t}
+              </li>
+            ))}
+            {!shown.length && <li className="none">No match</li>}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Lists long enough to want a search box. */
+const SEARCHABLE_LISTS = new Set(["regions", "clientCountries", "supplierCountries", "sectors", "countries"]);
+
 export function ListSelect({ list, value, onChange, required, id }: { list: ListKey; value: string; onChange: (v: string) => void; required?: boolean; id?: string }) {
   const s = useStore();
   const { settings } = s;
@@ -58,6 +183,9 @@ export function ListSelect({ list, value, onChange, required, id }: { list: List
         </button>
       </div>
     );
+
+  if (SEARCHABLE_LISTS.has(list as string))
+    return <SearchSelect id={id} value={value ?? ""} options={value && !options.includes(value) ? [value, ...options] : options} onChange={onChange} onAdd={() => setAdding(true)} />;
 
   return (
     <select id={id} className="field" value={value ?? ""} required={required} onChange={(e) => (e.target.value === NEW ? setAdding(true) : onChange(e.target.value))}>

@@ -13,6 +13,7 @@ import { useColumnDrag } from "./useColumnDrag";
 import { useTableColumns } from "./TableColumns";
 import { stageKind } from "@/lib/stages";
 import { RecordDrawer } from "./RecordDrawer";
+import { SearchSelect } from "./fields";
 import { CellView, Empty, PageHeader } from "./ui";
 import { fetchExchangeRates, type ExchangeRateData } from "@/lib/fx";
 import { MODULES, supplierBrandsProducts, type Cell, type ModuleConfig } from "@/lib/modules";
@@ -412,17 +413,28 @@ function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultT
           {m.filters.filter(def => col !== "marketing" || def.key !== "channel").map((def) => (
             <label key={def.key} className="flex flex-col gap-1">
               <span className="eyebrow">{def.label}</span>
+              {/region|country|sector/i.test(def.key + " " + def.label) ? (
+                <SearchSelect
+                  label={def.label}
+                  blank="All"
+                  value={f.sel[def.key] ?? ""}
+                  options={def.options(s)}
+                  render={/country/i.test(def.key + def.label) ? (o) => `${countryFlag(o) || "🌐"} ${o}` : undefined}
+                  onChange={(v) => setF({ ...f, sel: { ...f.sel, [def.key]: v } })}
+                />
+              ) : (
               <select
-                aria-label={def.label}
-                className="field"
-                value={f.sel[def.key] ?? ""}
-                onChange={(e) => setF({ ...f, sel: { ...f.sel, [def.key]: e.target.value } })}
-              >
-                <option value="">All</option>
-                {def.options(s).map((o) => (
-                  <option key={o} value={o}>{def.key === "country" ? `${countryFlag(o) || "🌐"} ${o}` : o}</option>
-                ))}
-              </select>
+                  aria-label={def.label}
+                  className="field"
+                  value={f.sel[def.key] ?? ""}
+                  onChange={(e) => setF({ ...f, sel: { ...f.sel, [def.key]: e.target.value } })}
+                >
+                  <option value="">All</option>
+                  {def.options(s).map((o) => (
+                    <option key={o} value={o}>{def.key === "country" ? `${countryFlag(o) || "🌐"} ${o}` : o}</option>
+                  ))}
+                </select>
+              )}
             </label>
           ))}
         </div>}
