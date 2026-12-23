@@ -6,6 +6,7 @@ import "./property-ui.css";
 import "./erp-ui.css";
 import { DataProvider } from "@/components/DataProvider";
 import { AppShell } from "@/components/AppShell";
+import { MessagesRoot } from "@/messages/MessagesRoot";
 import { AppearanceProvider } from '@/context/AppearanceContext';
 import { EARLY_APPLY_SCRIPT } from '@/lib/appearance';
 
@@ -28,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="signature" data-icons="classic" suppressHydrationWarning className={`${body.variable} h-full`}>
       <body className="min-h-full">
-        <AppearanceProvider><DataProvider><AppShell>{children}</AppShell></DataProvider></AppearanceProvider>
+        <AppearanceProvider><DataProvider><MessagesRoot><AppShell>{children}</AppShell></MessagesRoot></DataProvider></AppearanceProvider>
         <Script id="saved-look" strategy="beforeInteractive">{EARLY_APPLY_SCRIPT}</Script>
       </body>
     </html>

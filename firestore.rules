@@ -51,5 +51,73 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['archivedByFrom']))
         );
     }
+
+    // Team messages (the Messages module, as in Property CRM). A member reads only conversations
+    // they are part of, sends in their own name, and changes only their own marks (read, pending,
+    // flag, archived) — plus, for an approval or action sent to them, its status.
+    function myName() {
+      return get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.name;
+    }
+    match /teamMessages/{id} {
+      function people() {
+        return request.resource.data.participants;
+      }
+      allow read: if isMember() && request.auth.uid in resource.data.participants;
+
+      allow create: if isMember()
+        && request.resource.data.id == id
+        && request.resource.data.fromUid == request.auth.uid
+        && people() is list
+        && people().size() >= 2
+        && people().size() <= 50
+        && request.auth.uid in people()
+        && request.resource.data.toUids is list
+        && request.resource.data.toUids.size() >= 1
+        && people().hasAll(request.resource.data.toUids)
+        && request.resource.data.ccUids is list
+        && people().hasAll(request.resource.data.ccUids)
+        && request.resource.data.subject is string
+        && request.resource.data.subject.size() <= 200
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 20000
+        && request.resource.data.kind in ['info', 'approval', 'action']
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.state is map
+        && request.resource.data.state.keys().hasOnly([request.auth.uid])
+        && !request.resource.data.toUids.hasAny([request.auth.uid])
+        && people().toSet() == [request.auth.uid].toSet()
+             .union(request.resource.data.toUids.toSet())
+             .union(request.resource.data.ccUids.toSet())
+        && request.resource.data.status == (request.resource.data.kind == 'approval' ? 'Pending approval'
+             : request.resource.data.kind == 'action' ? 'Open' : '')
+        && request.resource.data.statusBy == null
+        && request.resource.data.statusByName == null
+        && request.resource.data.statusAt == null
+        && request.resource.data.fromName == myName();
+
+      allow update: if isMember()
+        && request.auth.uid in resource.data.participants
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['state', 'status', 'statusBy', 'statusByName', 'statusAt', 'statusNote'])
+        && request.resource.data.state.diff(resource.data.state).affectedKeys().hasOnly([request.auth.uid])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['status', 'statusBy', 'statusByName', 'statusAt', 'statusNote'])
+          || (
+            request.auth.uid in resource.data.toUids
+            && resource.data.kind in ['approval', 'action']
+            && request.resource.data.statusBy == request.auth.uid
+            && request.resource.data.statusByName == myName()
+            && request.resource.data.statusAt == request.time
+            && request.resource.data.statusNote is string
+            && request.resource.data.statusNote.size() <= 1000
+            && (
+              (resource.data.kind == 'approval' && request.resource.data.status in ['Approved', 'Rejected', 'Pending approval'])
+              || (resource.data.kind == 'action' && request.resource.data.status in ['Done', 'Open'])
+            )
+          )
+        );
+      // Messages are a record of what was said: nobody deletes them from the app.
+    }
   }
 }

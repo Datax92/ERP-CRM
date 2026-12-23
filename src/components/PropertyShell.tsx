@@ -8,7 +8,7 @@ import { signOut } from 'firebase/auth';
 import { Bell, Coins, LogOut, Mail, Palette, Plus, Search, Settings } from 'lucide-react';
 import { fb } from '@/lib/firebase';
 import { APPS, NAV } from '@/lib/navigation';
-import { FEATURES } from '@/lib/features';
+import { useMessagesOptional } from '@/messages/MessagesContext';
 import { MODULES, labelOf } from '@/lib/modules';
 import { today } from '@/lib/calc';
 import { SHORTCUTS } from '@/lib/appearance';
@@ -38,7 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const due = s.schedule.filter((task) => !['Completed', 'Cancelled'].includes(task.status) && task.date && task.date <= today());
   const alerts = (['quotations', 'salesOrders', 'purchaseOrders', 'marketing'] as const).flatMap((col) => s[col].filter((r) => r.nextFollowUpDate && r.nextFollowUpDate <= today() && !['Cancelled', 'Closed', 'Won', 'Lost', 'Delivered', 'Received'].includes(r.status)).map((r) => ({ href: `${MODULES[col].href}?id=${r.id}`, label: labelOf(col, r, s) })));
   const alertCount = due.length + alerts.length;
-  const unread = s.inbox.messages.filter((m) => m.toUid === s.user.uid && !m.readAt && !m.archivedByTo).length;
+  const unread = useMessagesOptional()?.counts.attention ?? 0;
   useEffect(() => {
     const dismiss = (e: PointerEvent) => { if (!navRef.current?.contains(e.target as Node)) setMenu(null); };
     const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { setMenu(null); setQuery(''); } };
@@ -63,12 +63,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <button className="o-nav-ic mobile-search" aria-label="Open search" onClick={() => toggle('search')}><Search size={16} /></button>
       <button className="o-nav-ic" title="New record" aria-label="New record" aria-expanded={menu === 'new'} onClick={() => toggle('new')}><Plus size={16} /></button>
       <button className="o-nav-ic" title="Currency converter" aria-label="Currency converter" onClick={() => { close(); setConverterOpen(true); }}><Coins size={16} /></button>
-      {FEATURES.messaging && <Link className="o-nav-ic" href="/messages" title={unread ? `${unread} unread messages` : 'Messages'} aria-label={unread ? `Messages, ${unread} unread` : 'Messages'} onClick={close}><Mail size={16} />{unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}</Link>}
+      {<Link className="o-nav-ic" href="/messages" title={unread ? `${unread} unread messages` : 'Messages'} aria-label={unread ? `Messages, ${unread} unread` : 'Messages'} onClick={close}><Mail size={16} />{unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}</Link>}
       <button className="o-nav-ic" title="Alerts" aria-label="Alerts" aria-expanded={menu === 'alerts'} onClick={() => toggle('alerts')}><Bell size={16} />{alertCount > 0 && <span className="dot">{alertCount > 9 ? '9+' : alertCount}</span>}</button>
       <button className="o-nav-user" aria-label="Account menu" aria-expanded={menu === 'account'} onClick={() => toggle('account')}><span className="ini">{(s.user.displayName || s.user.email || 'Owner').slice(0, 2).toUpperCase()}</span><span className="nm">{s.user.displayName || s.user.email?.split('@')[0] || 'Owner'}</span></button>
       {menu && <div className={`menu erp-nav-dropdown ${menu === 'apps' ? 'erp-app-menu' : ''}`}>
         {menu === 'apps' && NAV.map((g) => <div key={g.group}><h5>{g.group}</h5>{g.items.map((a) => <Link href={a.href} key={a.href} onClick={close}><AppIcon name={a.icon} size={22} />{a.label}</Link>)}</div>)}
-        {menu === 'new' && <><h5>New record</h5>{SHORTCUTS.map((a) => <Link key={a.id} href={a.go!} onClick={close}><AppIcon name={a.icon} size={22} />{a.label}</Link>)}</>}
+        {menu === 'new' && <><h5>New record</h5>{SHORTCUTS.filter((a) => a.id !== 'messages').map((a) => <Link key={a.id} href={a.go!} onClick={close}><AppIcon name={a.icon} size={22} />{a.label}</Link>)}</>}
         {menu === 'search' && <><div className="mobile-search-field"><input className="field" aria-label="Search apps and records" placeholder="Search apps and records…" value={query} onChange={(e) => setQuery(e.target.value)} /></div><h5>Applications</h5>{apps.map((a) => <Link href={a.href} key={a.href} onClick={close}><AppIcon name={a.icon} size={22} />{a.label}</Link>)}{records.length > 0 && <h5>Records</h5>}{records.map((r) => <Link href={r.href} key={r.href} onClick={close}><span className="row2">{r.label}<small>{r.kind}</small></span></Link>)}{!apps.length && !records.length && <p className="px-4 py-3 text-muted">No results for “{query}”.</p>}</>}
         {menu === 'alerts' && <><h5>Needs attention</h5>{due.length > 0 && <Link href="/schedule" onClick={close}>{due.length} tasks due</Link>}{alerts.map((a) => <Link key={a.href} href={a.href} onClick={close}><span className="row2">{a.label}<small>Follow-up due</small></span></Link>)}{alertCount === 0 && <p className="px-4 py-3 text-muted">You’re all caught up.</p>}</>}
         {menu === 'account' && <><h5>{s.user.email}</h5><Link href="/settings" onClick={close}><Settings size={16} />Settings</Link><Link href="/appearance" onClick={close}><Palette size={16} />Appearance</Link><div className="sep" /><button onClick={async () => { try { await signOut(fb().auth); } catch { setError('Could not sign out. Please try again.'); } }}><LogOut size={16} />Sign out</button></>}

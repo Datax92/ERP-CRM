@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, Circle, ListTodo, Printer, Trash2 } from "luc
 import { useStore } from "./DataProvider";
 import { Attachments, CurrencyField, ItemsEditor, ListSelect, MultiSelect, RefSelect } from "./fields";
 import { Badge, Drawer, Section } from "./ui";
+import { ThreadButton } from "@/messages/parts";
 import { deleteRecord, newId, patchRecord, saveRecord, saveSettings } from "@/lib/db";
 import { contactDate, contactDetails, latestMarketingContact, marketingChannelName, marketingStatus } from "@/lib/marketing";
 import { fmtDate, fmtMoney, fmtPct, num, today } from "@/lib/calc";
@@ -118,6 +119,7 @@ export function RecordDrawer({ col, id, onClose, onOpen, initialValues }: { init
       eyebrow={isNew ? "New record" : m.singular}
       title={title}
       aside={existing ? <DealRoute col={col} r={existing} s={s} onOpen={onOpen} /> : undefined}
+      actions={existing ? <span className="mx-modal-thread"><ThreadButton coll={col} id={existing.id} label /></span> : undefined}
       footer={
         <>
           {error && <span className="mr-auto self-center text-sm text-bad">{error}</span>}

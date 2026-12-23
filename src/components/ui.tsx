@@ -1,5 +1,6 @@
 "use client";
 
+import { ModuleThreadButton } from "@/messages/parts";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
@@ -54,7 +55,7 @@ export function PageHeader({ title, subtitle, actions, eyebrow }: { title: strin
     <div className="erp-page-header">
       <div className="erp-page-title">
         <span className="sr-only">{eyebrow ?? navGroupFor(pathname)}</span>
-        <h1>{title}</h1>
+        <h1>{title}<ModuleThreadButton /></h1>
         {subtitle && <p>{subtitle}</p>}
       </div>
       {actions && <div className="erp-page-actions">{actions}</div>}
@@ -68,6 +69,7 @@ export function Drawer({
   eyebrow,
   title,
   aside,
+  actions,
   children,
   footer,
 }: {
@@ -76,6 +78,8 @@ export function Drawer({
   eyebrow?: ReactNode;
   title: ReactNode;
   aside?: ReactNode;
+  /** Buttons beside the close button (e.g. a record's comments). */
+  actions?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
 }) {
@@ -110,10 +114,11 @@ export function Drawer({
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="erp-dialog anim-drawer relative flex w-full max-w-[1100px] flex-col shadow-[var(--shadow-lg)]">
         <div className="border-b border-line bg-surface px-5 pt-4 pb-4 sm:px-7">
           <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               {eyebrow && <div className="eyebrow mb-1">{eyebrow}</div>}
               <div id={titleId} className="drawer-title display truncate leading-tight text-ink">{title}</div>
             </div>
+            {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
             <button className="btn size-9 shrink-0 !px-0" onClick={onClose} aria-label="Close">
               <X size={16} />
             </button>

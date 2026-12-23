@@ -1,12 +1,10 @@
-import { FEATURES } from './features';
-
 export type AppItem = { href: string; label: string; icon: string };
 export const NAV: { group: string; items: AppItem[] }[] = [
   { group: 'Overview', items: [
+    { href: '/messages', label: 'Messages', icon: 'messages' },
     { href: '/dashboard', label: 'Dashboard', icon: 'erpDashboard' },
     { href: '/schedule', label: 'Tasks & Planner', icon: 'erpTasks' },
     { href: '/reports', label: 'Reports', icon: 'reports' },
-    ...(FEATURES.messaging ? [{ href: '/messages', label: 'Messages', icon: 'messages' }] : []),
   ] },
   { group: 'Contacts', items: [
     { href: '/clients', label: 'Clients', icon: 'agents' },

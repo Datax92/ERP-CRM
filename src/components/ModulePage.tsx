@@ -2,7 +2,8 @@
 
 import { Fragment, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, GripVertical, Copy, Download, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Copy, Download, Paperclip, Plus, Search, SlidersHorizontal } from "lucide-react";
+import { ThreadButton } from "@/messages/parts";
 import { useStore } from "./DataProvider";
 import { ModuleTotalBanner, ModuleTotalEndBar, ModuleTotalFooter } from "./ModuleTotalSummary";
 import { countryFlag } from "@/lib/country";
@@ -14,6 +15,9 @@ import { useTableColumns } from "./TableColumns";
 import { stageKind } from "@/lib/stages";
 import { RecordDrawer } from "./RecordDrawer";
 import { SearchSelect } from "./fields";
+
+/** Width of the first column: a row's messages and files, first as the client asked. */
+const LEAD_W = 76;
 import { CellView, Empty, PageHeader } from "./ui";
 import { fetchExchangeRates, type ExchangeRateData } from "@/lib/fx";
 import { MODULES, supplierBrandsProducts, type Cell, type ModuleConfig } from "@/lib/modules";
@@ -490,9 +494,10 @@ function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultT
         <>
           <TopScrollbar viewport={viewportRef} table={tableRef} />
           <div ref={viewportRef} className={`card overflow-x-auto erp-column-viewport ${isContact ? "erp-contact-grid" : ""}`}>
-            <table ref={tableRef} onClickCapture={columnDrag.captureClick} className="erp-table erp-compact-table text-sm" style={{ tableLayout: "fixed", width: table.columns.reduce((total, c) => total + table.width(c.key), 0), minWidth: "100%" }} aria-label={m.title}>
+            <table ref={tableRef} onClickCapture={columnDrag.captureClick} className="erp-table erp-compact-table text-sm" style={{ tableLayout: "fixed", width: LEAD_W + table.columns.reduce((total, c) => total + table.width(c.key), 0), minWidth: "100%" }} aria-label={m.title}>
               <thead className="border-b border-line bg-surface-2/70 text-left">
                 <tr>
+                  <th style={{ width: LEAD_W }} className="erp-lead-h px-2 py-3 text-left" aria-label="Messages and files"><span className="eyebrow">Msgs</span></th>
                   {table.columns.map((c) => (
                     <th
                       key={c.key}
@@ -529,7 +534,7 @@ function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultT
               <tbody>
                 {lines.slice(0, limit).map(({ r, campaign, member }, index) => (
                   <Fragment key={campaign ? `campaign-${campaign.key}` : r.id}>
-                  {groupBy && (index === 0 || contactGroup(lines[index - 1].r, groupBy, col) !== contactGroup(r, groupBy, col)) && <tr className="bg-surface-2"><th scope="rowgroup" colSpan={table.columns.length} className="px-4 py-2 text-left text-xs font-semibold">{contactGroup(r, groupBy, col)}</th></tr>}
+                  {groupBy && (index === 0 || contactGroup(lines[index - 1].r, groupBy, col) !== contactGroup(r, groupBy, col)) && <tr className="bg-surface-2"><th scope="rowgroup" colSpan={table.columns.length + 1} className="px-4 py-2 text-left text-xs font-semibold">{contactGroup(r, groupBy, col)}</th></tr>}
                   <tr
                     tabIndex={0}
                     aria-expanded={campaign ? openCampaigns.has(campaign.key) : undefined}
@@ -537,6 +542,19 @@ function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultT
                     className={`group cursor-pointer border-b border-line transition-colors last:border-0 hover:bg-accent-soft/40 ${member ? "erp-campaign-member" : ""}`}
                     onClick={() => { if (campaign) toggleCampaign(campaign.key); else openRecord(col, r.id); }}
                   >
+                    <td className="erp-lead px-2 py-2" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+                      {!campaign && (
+                        <span className="erp-lead-in">
+                          <ThreadButton coll={col} id={r.id} />
+                          {Array.isArray(r.attachments) && r.attachments.length > 0 && (
+                            <button type="button" className="erp-lead-files" title={`${r.attachments.length} file${r.attachments.length === 1 ? "" : "s"}`} aria-label={`${r.attachments.length} files`} onClick={() => openRecord(col, r.id)}>
+                              <Paperclip size={13} />
+                              {r.attachments.length}
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </td>
                     {table.columns.map((c, ci) => {
                       const base = c.cell(r, s);
                       const cell = campaign ? campaignCell(c.key, campaign, openCampaigns.has(campaign.key), s, base) : base;
@@ -560,6 +578,7 @@ function ModulePageInner({ col, subtitle, report, extraActions, banner, defaultT
               {/* Total Price at the END of entries in the table footer */}
               {isFinancial && (
                 <ModuleTotalFooter
+                  lead
                   col={col}
                   columns={table.columns}
                   rows={financialRows}

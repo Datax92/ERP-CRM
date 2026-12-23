@@ -420,3 +420,12 @@ html[data-bg="tint"] body { background: linear-gradient(180deg, var(--brand-wash
 .erp-top-scroll > div { pointer-events: none; }
 @media (max-width: 800px) { .erp-top-scroll { position: static; } }
 @media print { .erp-top-scroll { display: none; } }
+
+/* Smaller home shortcuts (client list, Dec 2026) */
+.shortcuts { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.shortcut { min-height: 50px; padding: 8px 12px; gap: 10px; border-radius: 11px; }
+.shortcut .sc-ic { flex-basis: 34px; width: 34px; height: 34px; }
+.sc-t b { font-size: 14px; }
+.sc-t small { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sc-plus { width: 24px; height: 24px; }
+.sc-plus svg { width: 12px; height: 12px; }

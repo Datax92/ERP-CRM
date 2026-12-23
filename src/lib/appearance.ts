@@ -19,6 +19,8 @@ export interface Look {
   shortcuts: string[];
   /** The colour behind every page (not the home wallpaper). */
   pageBg?: string;
+  /** Set once the Messages shortcut has been put first (client list, Dec 2026). */
+  scMsg?: boolean;
 }
 
 /** Backgrounds for the working pages, drawn from the theme's colours so every theme matches. */
@@ -130,6 +132,7 @@ export interface ShortcutDef {
 }
 
 export const SHORTCUTS: ShortcutDef[] = [
+  { id: 'messages', label: 'Messages', sub: 'Inbox and team messages', icon: 'messages', go: '/messages' },
   { id: 'rfq', label: 'RFQ', sub: 'New client inquiry', icon: 'projects', go: '/rfqs?new=1' },
   { id: 'quotation', label: 'Quotation', sub: 'Prepare an offer', icon: 'proforma', go: '/quotations?new=1' },
   { id: 'proforma', label: 'Proforma', sub: 'Invoice for a client', icon: 'proforma', go: '/proforma-invoices?new=1' },
@@ -150,7 +153,8 @@ export const DEFAULT_LOOK: Look = {
   icons: 'classic',
   seed: 7,
   pageBg: 'aurora',
-  shortcuts: ['purchaseInvoice', 'saleInvoice', 'costSheet'],
+  shortcuts: ['messages', 'purchaseInvoice', 'saleInvoice', 'costSheet'],
+  scMsg: true,
 };
 
 export const findTheme = (id: string) => THEMES.find((t) => t.id === id);
@@ -267,6 +271,11 @@ export function loadLook(): Look {
       if (!PAGE_BACKGROUNDS.some((b) => b.id === look.pageBg)) look.pageBg = DEFAULT_LOOK.pageBg;
       if (JSON.stringify(look.shortcuts) === JSON.stringify(['proforma', 'saleInvoice', 'purchaseInvoice'])) look.shortcuts = DEFAULT_LOOK.shortcuts.slice();
       if (!Array.isArray(look.shortcuts)) look.shortcuts = DEFAULT_LOOK.shortcuts.slice();
+      // The Messages shortcut goes first, once; it can be removed again afterwards.
+      if (!x.scMsg) {
+        look.shortcuts = ['messages', ...look.shortcuts.filter((id) => id !== 'messages')];
+        look.scMsg = true;
+      }
       look.shortcuts = look.shortcuts.filter((id) => SHORTCUTS.some((s) => s.id === id)).slice(0, MAX_SHORTCUTS);
       return look;
     }

@@ -358,6 +358,8 @@ function DetailedModuleTotalBanner({
 }
 
 export type ModuleTotalFooterProps = {
+  /** The table has a first column of its own (messages and files). */
+  lead?: boolean;
   col: CollectionName;
   columns: Column[];
   rows: Rec[];
@@ -373,6 +375,7 @@ export type ModuleTotalFooterProps = {
 export function ModuleTotalFooter({
   col,
   columns,
+  lead,
   rows,
   targetCurrency,
   ratesData,
@@ -394,8 +397,9 @@ export function ModuleTotalFooter({
 
   return (
     <tfoot className="border-t-2 border-line bg-surface-2/90 font-medium">
-      <tr><th colSpan={columns.length} className="px-4 py-2 text-left text-xs font-medium text-muted">Total ({summary.count} entries) · {targetCurrency} · {rateMode === "realtime" ? "Live market rate" : "Saved rate"}</th></tr>
+      <tr><th colSpan={columns.length + (lead ? 1 : 0)} className="px-4 py-2 text-left text-xs font-medium text-muted">Total ({summary.count} entries) · {targetCurrency} · {rateMode === "realtime" ? "Live market rate" : "Saved rate"}</th></tr>
       <tr>
+        {lead && <td />}
         {columns.map((c) => {
           // Total Price / Headline Amount column
           if (col === "payments" && (c.key === "debit" || c.key === "credit" || c.key === "bankFees")) {
