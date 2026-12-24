@@ -8,6 +8,23 @@ export type Store = Record<CollectionName, Rec[]> & {
   settings: Settings;
 };
 
+/**
+ * Works each record out once for the data it was asked about, not once per table cell. DataProvider
+ * hands out a new store on every change, so a kept answer never outlives the records behind it; the
+ * day is part of the key because "late" and "inactive" depend on it.
+ */
+function oncePerStore<R>(work: (r: Rec, s: Store) => R): (r: Rec, s: Store) => R {
+  const kept = new WeakMap<Store, { day: number; of: WeakMap<Rec, R> }>();
+  return (r, s) => {
+    const day = new Date().setHours(0, 0, 0, 0);
+    let k = kept.get(s);
+    if (!k || k.day !== day) kept.set(s, (k = { day, of: new WeakMap() }));
+    let v = k.of.get(r);
+    if (v === undefined) k.of.set(r, (v = work(r, s)));
+    return v;
+  };
+}
+
 const latest = (recs: Rec[]) =>
   [...recs].sort((a, b) => String(b.date ?? b.createdAt).localeCompare(String(a.date ?? a.createdAt)))[0];
 
@@ -27,14 +44,14 @@ export function paymentStatus(total: number, paid: number): "Unpaid" | "Partiall
 }
 
 /** Resolve payments entered against a proforma even when the order/party fields were omitted. */
-export function paymentLinks(p: Rec, s: Store) {
+export const paymentLinks = oncePerStore((p: Rec, s: Store) => {
   const pi = p.proformaId ? s.byId.proformaInvoices.get(p.proformaId) : undefined;
   const purchaseOrderId = p.purchaseOrderId || pi?.purchaseOrderId;
   const po = purchaseOrderId ? s.byId.purchaseOrders.get(purchaseOrderId) : undefined;
   const salesOrderId = p.salesOrderId || pi?.salesOrderId || po?.salesOrderId;
   const so = salesOrderId ? s.byId.salesOrders.get(salesOrderId) : undefined;
   return { salesOrderId, purchaseOrderId, clientId: p.clientId || pi?.clientId || so?.clientId, supplierId: p.supplierId || pi?.supplierId || po?.supplierId };
-}
+});
 
 /** Client comparisons include purchase orders and supplier proformas through their sales order. */
 export function documentClientId(r: Rec, s: Store): string {
@@ -43,7 +60,7 @@ export function documentClientId(r: Rec, s: Store): string {
 }
 
 // ---------- Sales order ----------
-export function soInfo(so: Rec, s: Store) {
+export const soInfo = oncePerStore((so: Rec, s: Store) => {
   const pos = s.purchaseOrders.filter((p) => p.salesOrderId === so.id && p.status !== "Cancelled");
   const deliveries = s.deliveries.filter((d) => d.salesOrderId === so.id);
   const delivered = deliveries.filter((d) => d.status === "Delivered");
@@ -76,10 +93,10 @@ export function soInfo(so: Rec, s: Store) {
     costIsActual: pos.length > 0,
     profitPKR: revenuePKR - costPKR,
   };
-}
+});
 
 // ---------- Purchase order ----------
-export function poInfo(po: Rec, s: Store) {
+export const poInfo = oncePerStore((po: Rec, s: Store) => {
   const paid = s.payments
     .filter((p) => p.direction === "Paid" && paymentLinks(p, s).purchaseOrderId === po.id)
     .reduce((t, p) => t + paymentIn(p, po), 0);
@@ -99,10 +116,10 @@ export function poInfo(po: Rec, s: Store) {
     late: lateness(po.expectedArrivalDate, po.actualArrivalDate),
     delivered: po.status === "Received" || po.status === "Closed" || Boolean(po.actualArrivalDate),
   };
-}
+});
 
 // ---------- Proforma invoice ----------
-export function piInfo(pi: Rec, s: Store) {
+export const piInfo = oncePerStore((pi: Rec, s: Store) => {
   const supplierSide = pi.type === "From Supplier";
   const dir = supplierSide ? "Paid" : "Received";
   const orderKey = supplierSide ? "purchaseOrderId" : "salesOrderId";
@@ -120,10 +137,10 @@ export function piInfo(pi: Rec, s: Store) {
   const methods = own.map((p) => p.method).filter(Boolean) as string[];
   const delivered = pi.type === "From Supplier" ? (po ? poInfo(po, s).delivered : false) : so ? soInfo(so, s).delivered : false;
   return { paid, pending: Math.max(0, num(pi.amount) - paid), payment, status, delivered, methods };
-}
+});
 
 // ---------- Delivery ----------
-export function deliveryInfo(d: Rec, s: Store) {
+export const deliveryInfo = oncePerStore((d: Rec, s: Store) => {
   const so = d.salesOrderId ? s.byId.salesOrders.get(d.salesOrderId) : undefined;
   const active = d.status !== 'Cancelled' && d.status !== 'Returned';
   // Legacy delivery lines stored zero prices. Resolve them from the linked order;
@@ -166,10 +183,10 @@ export function deliveryInfo(d: Rec, s: Store) {
     late: lateness(d.expectedDeliveryDate, d.status === "Delivered" ? d.deliveredDate : undefined),
     periodDays: daysBetween(d.shipmentOriginDate || d.date, d.deliveredDate),
   };
-}
+});
 
 // ---------- Client ----------
-export function clientInfo(c: Rec, s: Store) {
+export const clientInfo = oncePerStore((c: Rec, s: Store) => {
   const rfqs = s.rfqs.filter((r) => r.clientId === c.id);
   const quotes = s.quotations.filter((r) => r.clientId === c.id);
   const sos = s.salesOrders.filter((r) => r.clientId === c.id);
@@ -214,17 +231,17 @@ export function clientInfo(c: Rec, s: Store) {
     inactiveDays,
     active: inactiveDays !== null && inactiveDays <= s.settings.inactiveDays,
   };
-}
+});
 
 // ---------- Supplier ----------
-export function supplierInfo(sup: Rec, s: Store) {
+export const supplierInfo = oncePerStore((sup: Rec, s: Store) => {
   const pos = s.purchaseOrders.filter((p) => p.supplierId === sup.id && p.status !== "Cancelled");
   const purchasedPKR = pos.reduce((t, p) => t + num(p.amountPKR), 0);
   const paidPKR = s.payments
     .filter((p) => p.direction === "Paid" && paymentLinks(p, s).supplierId === sup.id)
     .reduce((t, p) => t + num(p.amount) * rateOf(p), 0);
   return { pos, purchasedPKR, paidPKR, payablePKR: Math.max(0, purchasedPKR - paidPKR) };
-}
+});
 
 /**
  * Best supplier prices per product, taken from real costing lines on quotations and
@@ -304,7 +321,7 @@ export function vendorPaymentOf(so: Rec, s: Store) {
 // ---------- Payment ----------
 /** The document a payment settles (proforma, else sales / purchase order) and how much of it is
     paid in total, how much remains, and whether this payment was full or partial. */
-export function paymentInfo(p: Rec, s: Store) {
+export const paymentInfo = oncePerStore((p: Rec, s: Store) => {
   const links = paymentLinks(p, s);
   const pi = p.proformaId ? s.byId.proformaInvoices.get(p.proformaId) : undefined;
   const order = p.direction === "Paid"
@@ -319,7 +336,7 @@ export function paymentInfo(p: Rec, s: Store) {
   // Full when this one payment covers the whole document; otherwise one part of it.
   const kind = paymentIn(p, doc) + 0.005 >= total ? "Full payment" : "Partial payment";
   return { doc, currency: doc.currency || "PKR", total, paid, remaining, status, kind };
-}
+});
 
 // ---------- Shipment ----------
 /** Where a shipment stands: days late against its ETA, and which documents are still missing. */

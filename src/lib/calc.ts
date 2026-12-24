@@ -301,11 +301,14 @@ export function fmtCompact(n: unknown) {
 
 export const fmtPct = (n: unknown) => `${num(n).toFixed(1)}%`;
 
+// One formatter for every date: making a new one per table cell is slow.
+const dayFmt = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+
 export function fmtDate(d?: string) {
   if (!d) return "";
   const t = Date.parse(d);
   if (Number.isNaN(t)) return d;
-  return new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  return dayFmt.format(t);
 }
 
 export function fmtMonth(key: string) {
